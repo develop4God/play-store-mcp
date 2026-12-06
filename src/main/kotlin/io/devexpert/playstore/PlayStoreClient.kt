@@ -50,12 +50,12 @@ class PlayStoreClient internal constructor(publisherSupplier: () -> AndroidPubli
 
     override fun deploy(request: DeployRequest): PlayStoreDeploymentResult {
         logger.info("Deploying to the {} track of {}", request.track, request.packageName)
-        return runEdit(request.packageName, request.track) { editId ->
+        return runEdit(request.packageName, request.track, request.sendForReview) { editId ->
             val versionCode = upload(request, editId)
             val release = TrackRelease().apply {
                 name = "Release $versionCode"
                 versionCodes = listOf(versionCode)
-                status = TrackPolicy.releaseStatusFor(request.track)
+                status = TrackPolicy.releaseStatusFor(request.track, request.sendForReview)
                 inAppUpdatePriority = request.inAppUpdatePriority
                 if (request.releaseNotes.isNotEmpty()) {
                     releaseNotes = request.releaseNotes.map { (language, text) ->
@@ -67,7 +67,7 @@ class PlayStoreClient internal constructor(publisherSupplier: () -> AndroidPubli
                 }
             }
             setTrack(request.packageName, editId, request.track, release)
-            versionCode to if (TrackPolicy.holdsForReview(request.track)) {
+            versionCode to if (TrackPolicy.holdsForReview(request.track, request.sendForReview)) {
                 "Uploaded and saved as a draft on ${request.track}"
             } else {
                 "Uploaded and released to ${request.track}"
@@ -159,22 +159,28 @@ class PlayStoreClient internal constructor(publisherSupplier: () -> AndroidPubli
     /** Opens an edit, runs [block], commits it, and deletes the edit if anything fails before commit. */
     // Error boundary: any failure must clean up the open edit and become a failed result.
     @Suppress("TooGenericExceptionCaught")
-    private fun runEdit(packageName: String, track: String, block: (editId: String) -> Pair<Long, String>): PlayStoreDeploymentResult {
+    private fun runEdit(
+        packageName: String,
+        track: String,
+        sendForReview: Boolean = false,
+        block: (editId: String) -> Pair<Long, String>,
+    ): PlayStoreDeploymentResult {
+        val held = TrackPolicy.holdsForReview(track, sendForReview)
         var editId: String? = null
         return try {
             val id = publisher.edits().insert(packageName, null).execute().id
             editId = id
             val (versionCode, message) = block(id)
             publisher.edits().commit(packageName, id)
-                .setChangesNotSentForReview(TrackPolicy.holdsForReview(track))
+                .setChangesNotSentForReview(held)
                 .execute()
             editId = null
-            val held = if (TrackPolicy.holdsForReview(track)) {
-                " It is NOT sent for review: send it for review in the Play Console."
-            } else {
-                ""
+            val reviewNote = when {
+                held -> " It is NOT sent for review: send it for review in the Play Console."
+                track == TrackPolicy.PRODUCTION_TRACK -> " It is SENT for review automatically: cancel it in the Play Console to stop it."
+                else -> ""
             }
-            PlayStoreDeploymentResult(true, id, packageName, track, versionCode, message + held)
+            PlayStoreDeploymentResult(true, id, packageName, track, versionCode, message + reviewNote)
         } catch (e: Exception) {
             logger.error("Play operation failed: {}", e.message)
             editId?.let { runCatching { publisher.edits().delete(packageName, it).execute() } }

@@ -102,6 +102,48 @@ class PlayStoreClientTest {
     }
 
     @Test
+    fun `deploy on production with sendForReview completes the release and sends the edit for review`() {
+        val result = client.deploy(
+            DeployRequest("com.example.app", "production", bundle("aab"), emptyMap(), true, sendForReview = true),
+        )
+
+        assertTrue(result.success)
+        assertContains(lastTrackUpdate(), "\"status\":\"completed\"")
+        assertContains(api.requestsTo("POST", ":commit").single().url, "changesNotSentForReview=false")
+        assertContains(result.message, "SENT for review")
+        assertFalse(result.message.contains("NOT sent"))
+    }
+
+    @Test
+    fun `deploy on production with sendForReview keeps the in-app update priority`() {
+        client.deploy(
+            DeployRequest(
+                "com.example.app",
+                "production",
+                bundle("aab"),
+                emptyMap(),
+                true,
+                inAppUpdatePriority = 3,
+                sendForReview = true,
+            ),
+        )
+
+        assertContains(lastTrackUpdate(), "\"inAppUpdatePriority\":3")
+    }
+
+    @Test
+    fun `a failed commit on a production deploy with sendForReview deletes the edit`() {
+        api.fail = { _, url -> if (url.contains(":commit")) 500 else null }
+
+        val result = client.deploy(
+            DeployRequest("com.example.app", "production", bundle("aab"), emptyMap(), true, sendForReview = true),
+        )
+
+        assertFalse(result.success)
+        assertEquals(1, api.requestsTo("DELETE", "/edits/edit-1").size)
+    }
+
+    @Test
     fun `deploy without release notes sends none`() {
         deploy("internal")
 
@@ -257,6 +299,17 @@ class PlayStoreClientTest {
         assertFalse(result.success)
         assertContains(result.message, "Only draft releases can be edited")
         assertTrue(api.requestsTo("POST", ":commit").isEmpty())
+    }
+
+    @Test
+    fun `updateReleaseNotes on a production draft is never sent for review by the deploy opt-in`() {
+        api.tracks["production"] = track("production", release("draft", 141))
+
+        val result = updateNotes(track = "production")
+
+        assertTrue(result.success)
+        assertContains(api.requestsTo("POST", ":commit").single().url, "changesNotSentForReview=true")
+        assertContains(result.message, "NOT sent for review")
     }
 
     @Test

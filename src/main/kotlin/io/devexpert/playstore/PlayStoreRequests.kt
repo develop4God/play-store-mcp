@@ -19,20 +19,24 @@ class InvalidRequestException(message: String) : Exception(message)
  * Production is reachable only as a held draft: the release is saved as a draft and the edit is committed
  * with changesNotSentForReview, so nothing reaches Google review or users until a human sends it for
  * review in the Play Console. Promotion never targets production.
+ *
+ * Some apps cannot hold a commit back (Play rejects changesNotSentForReview for them). For those the caller
+ * can opt in with `sendForReview`: the release is then completed and Play sends it for review automatically.
  */
 object TrackPolicy {
-    private const val PRODUCTION = "production"
+    const val PRODUCTION_TRACK = "production"
 
-    val deployableTracks = setOf("internal", "alpha", "beta", PRODUCTION)
+    val deployableTracks = setOf("internal", "alpha", "beta", PRODUCTION_TRACK)
     val allowedPromotions = setOf("internal" to "alpha", "internal" to "beta", "alpha" to "beta")
     val promotionSources = allowedPromotions.map { it.first }.toSet()
     val promotionTargets = allowedPromotions.map { it.second }.toSet()
 
     val notesEditableTracks = deployableTracks
 
-    fun holdsForReview(track: String) = track == PRODUCTION
+    /** Production is held back from review unless the caller explicitly opts in with [sendForReview]. */
+    fun holdsForReview(track: String, sendForReview: Boolean = false) = track == PRODUCTION_TRACK && !sendForReview
 
-    fun releaseStatusFor(track: String) = if (holdsForReview(track)) "draft" else "completed"
+    fun releaseStatusFor(track: String, sendForReview: Boolean = false) = if (holdsForReview(track, sendForReview)) "draft" else "completed"
 }
 
 /**
@@ -45,11 +49,15 @@ data class DeployRequest(
     val releaseNotes: Map<String, String>,
     val confirm: Boolean,
     val inAppUpdatePriority: Int? = null,
+    val sendForReview: Boolean = false,
 ) {
     init {
         validatePackageName(packageName)
         if (track !in TrackPolicy.deployableTracks) {
             throw InvalidRequestException("track must be one of ${TrackPolicy.deployableTracks}, got '$track'")
+        }
+        if (sendForReview && track != TrackPolicy.PRODUCTION_TRACK) {
+            throw InvalidRequestException("sendForReview only applies to the production track, got '$track'")
         }
         if (inAppUpdatePriority != null && inAppUpdatePriority !in IN_APP_UPDATE_PRIORITIES) {
             throw InvalidRequestException(IN_APP_UPDATE_PRIORITY_ERROR)
@@ -79,6 +87,7 @@ data class DeployRequest(
                 releaseNotes = args.optionalReleaseNotes(),
                 confirm = args.optionalConfirm(),
                 inAppUpdatePriority = args.optionalInAppUpdatePriority(),
+                sendForReview = args.optionalBoolean("sendForReview"),
             )
         }
     }
@@ -177,10 +186,12 @@ private fun Map<String, JsonElement>.requireString(key: String): String {
     return primitive.content.takeIf { it.isNotBlank() } ?: throw InvalidRequestException("$key must not be blank")
 }
 
-private fun Map<String, JsonElement>.optionalConfirm(): Boolean {
-    val primitive = this["confirm"] as? JsonPrimitive ?: return false
-    if (primitive.isString) throw InvalidRequestException("confirm must be a boolean")
-    return primitive.booleanOrNull ?: throw InvalidRequestException("confirm must be a boolean")
+private fun Map<String, JsonElement>.optionalConfirm(): Boolean = optionalBoolean("confirm")
+
+private fun Map<String, JsonElement>.optionalBoolean(key: String): Boolean {
+    val primitive = this[key] as? JsonPrimitive ?: return false
+    if (primitive.isString) throw InvalidRequestException("$key must be a boolean")
+    return primitive.booleanOrNull ?: throw InvalidRequestException("$key must be a boolean")
 }
 
 private fun Map<String, JsonElement>.optionalInAppUpdatePriority(): Int? {
