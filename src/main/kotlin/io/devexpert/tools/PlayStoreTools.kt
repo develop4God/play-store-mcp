@@ -60,6 +60,15 @@ class PlayStoreTools(private val commands: ReleaseCommands) {
                                 "(apps may force an immediate update). Can only be set when the release is created.",
                         ),
                     )
+                    put(
+                        "sendForReview",
+                        property(
+                            "boolean",
+                            "Production only, default false. Use it when Play rejects the draft hold " +
+                                "(\"Changes are sent for review automatically\"): the release is completed and Play sends it " +
+                                "for review; cancel it in the Play Console to stop it.",
+                        ),
+                    )
                     put("confirm", property("boolean", "Must be true to actually upload; default false (dry run)"))
                 },
                 required = listOf("packageName", "track", "apkPath"),

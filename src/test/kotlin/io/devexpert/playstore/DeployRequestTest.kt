@@ -205,4 +205,51 @@ class DeployRequestTest {
             DeployRequest("com.example.app", "internal", bundle().absolutePath, emptyMap(), false, inAppUpdatePriority = 6)
         }
     }
+
+    @Test
+    fun `sendForReview defaults to false`() {
+        assertFalse(DeployRequest.parse(args()).sendForReview)
+        assertFalse(
+            DeployRequest.parse(args(overrides = arrayOf("track" to JsonPrimitive("production")))).sendForReview,
+        )
+    }
+
+    @Test
+    fun `sendForReview is accepted on production`() {
+        val request = DeployRequest.parse(
+            args(overrides = arrayOf("track" to JsonPrimitive("production"), "sendForReview" to JsonPrimitive(true))),
+        )
+
+        assertTrue(request.sendForReview)
+    }
+
+    @Test
+    fun `sendForReview is rejected on a testing track`() {
+        listOf("internal", "alpha", "beta").forEach { track ->
+            val error = assertFailsWith<InvalidRequestException> {
+                DeployRequest.parse(
+                    args(overrides = arrayOf("track" to JsonPrimitive(track), "sendForReview" to JsonPrimitive(true))),
+                )
+            }
+            assertTrue(error.message!!.contains("production"), "message should name production: ${error.message}")
+        }
+    }
+
+    @Test
+    fun `sendForReview false is accepted on a testing track`() {
+        val request = DeployRequest.parse(args(overrides = arrayOf("sendForReview" to JsonPrimitive(false))))
+
+        assertFalse(request.sendForReview)
+    }
+
+    @Test
+    fun `sendForReview must be a real boolean`() {
+        listOf(JsonPrimitive("true"), JsonPrimitive(1), JsonNull).forEach { value ->
+            assertFailsWith<InvalidRequestException> {
+                DeployRequest.parse(
+                    args(overrides = arrayOf("track" to JsonPrimitive("production"), "sendForReview" to value)),
+                )
+            }
+        }
+    }
 }

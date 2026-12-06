@@ -150,6 +150,18 @@ class ReleaseCommandsTest {
     }
 
     @Test
+    fun `a production dry run with sendForReview says it will be sent for review and can be cancelled`() {
+        val file = File.createTempFile("app", ".aab").also { tempFiles += it }
+        val request = DeployRequest("com.example.app", "production", file.absolutePath, emptyMap(), false, sendForReview = true)
+
+        val result = ReleaseCommands(FakePublisher()).deploy(request)
+
+        assertContains(result.message, "SENT for review automatically")
+        assertContains(result.message, "Play Console")
+        assertFalse(result.message.contains("NOT sent for review"))
+    }
+
+    @Test
     fun `a production notes dry run says only drafts are edited and nothing is sent for review`() {
         val request = UpdateReleaseNotesRequest("com.example.app", "production", 141, mapOf("en-US" to "x"), false)
 

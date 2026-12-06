@@ -75,6 +75,18 @@ class PlayStoreToolsTest {
     }
 
     @Test
+    fun `deploy_app schema documents sendForReview as an optional boolean`() {
+        val schema = withClient(FakePublisher()) { client ->
+            client.listTools()!!.tools.single { it.name == "deploy_app" }.inputSchema
+        }
+
+        val property = schema.properties["sendForReview"]!!.jsonObject
+        assertEquals("boolean", property["type"]!!.jsonPrimitive.content)
+        assertContains(property["description"]!!.jsonPrimitive.content, "Play Console")
+        assertFalse("sendForReview" in schema.required.orEmpty())
+    }
+
+    @Test
     fun `promote_release description says the priority is kept`() {
         val description = withClient(FakePublisher()) { client ->
             client.listTools()!!.tools.single { it.name == "promote_release" }.description

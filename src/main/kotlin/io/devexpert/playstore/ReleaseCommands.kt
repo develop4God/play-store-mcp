@@ -36,7 +36,7 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
 
     fun deploy(request: DeployRequest): CommandResult {
         if (!request.confirm) {
-            val held = heldNote(request.track)
+            val held = if (request.sendForReview) SENT_FOR_REVIEW_NOTE else heldNote(request.track)
             val sizeMb = File(request.apkPath).length() / BYTES_PER_MB
             return dryRun(
                 "upload ${request.apkPath} ($sizeMb MB) to the ${request.track} track of " +
@@ -108,3 +108,6 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
         const val BYTES_PER_MB = 1024L * 1024L
     }
 }
+
+private const val SENT_FOR_REVIEW_NOTE =
+    " (production: will be SENT for review automatically; cancel it in the Play Console before it reaches users)"
