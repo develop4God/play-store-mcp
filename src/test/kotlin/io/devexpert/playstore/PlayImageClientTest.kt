@@ -217,6 +217,21 @@ class PlayImageClientTest {
     }
 
     @Test
+    fun `a file of a later slot that changed fails the whole edit without committing`() {
+        val first = slot("en-US", "phoneScreenshots", images.png("a.png", 1080, 1920))
+        val second = slot("es-419", "phoneScreenshots", images.png("b.png", 1080, 1920))
+        val req = request(first, second)
+        File(second.images.single().path).appendBytes(byteArrayOf(0))
+
+        val result = client.replaceImages(req)
+
+        assertFalse(result.success)
+        assertContains(result.message, "b.png changed after it was validated")
+        assertTrue(api.requestsTo("POST", ":commit").isEmpty())
+        assertEquals(1, editDeletions().size)
+    }
+
+    @Test
     fun `a network failure before the commit still guarantees nothing changed`() {
         api.networkFailure = { _, url -> url.contains("uploadType=resumable") }
 
