@@ -39,10 +39,10 @@ internal fun AndroidPublisher.commitStoreEdit(packageName: String, sendForReview
         openEdit = null
         WriteResult(true, editId, "$summary. ${if (sendForReview) SENT else HELD}")
     } catch (e: Exception) {
-        logger.error("Play write failed: {}", e.message)
         val reason = e.message ?: e.javaClass.simpleName
         // A network failure or a server error (5xx) while committing leaves the outcome unknown: Play may have applied the edit.
         val outcomeUnknown = committing && !(e is GoogleJsonResponseException && e.statusCode < HTTP_SERVER_ERROR)
+        logger.error("Play write failed (edit {}, outcome unknown: {}): {}", openEdit, outcomeUnknown, e.message)
         if (!outcomeUnknown) openEdit?.let { deleteQuietly(packageName, it) }
         val outcome = when {
             outcomeUnknown ->
