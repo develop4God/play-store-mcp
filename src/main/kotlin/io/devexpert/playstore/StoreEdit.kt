@@ -72,9 +72,10 @@ private fun AndroidPublisher.failedWrite(packageName: String, openEdit: String?,
 }
 
 // Google rejects the hold with a 400 whose message says the parameter must not be set; its structured error carries
-// no dedicated code, so the message (top-level or per-error) is the only signal.
+// no dedicated code, so this phrase (top-level or per-error message) is the only signal. Only a Google error can reach
+// this check: any other failure while committing is an unknown outcome and never gets here.
 private fun rejectsHold(e: Exception): Boolean {
-    val json = e as? GoogleJsonResponseException ?: return HOLD_REJECTED_MARKER in e.message.orEmpty()
+    val json = e as? GoogleJsonResponseException ?: return false
     val messages = listOfNotNull(json.details?.message) + json.details?.errors.orEmpty().mapNotNull { it.message }
     return json.statusCode == HTTP_BAD_REQUEST && messages.any { HOLD_REJECTED_MARKER in it }
 }
@@ -86,4 +87,14 @@ private const val SENT = "SENT TO GOOGLE REVIEW. With managed publishing on it w
 internal fun AndroidPublisher.deleteQuietly(packageName: String, editId: String) {
     runCatching { edits().delete(packageName, editId).execute() }
         .onFailure { logger.warn("Could not delete the open edit {}: {}", editId, it.message) }
+}
+
+/** Reads from a throwaway edit and always deletes it: nothing is committed. */
+internal fun <T> AndroidPublisher.readEdit(packageName: String, block: (editId: String) -> T): T {
+    val editId = edits().insert(packageName, null).execute().id
+    try {
+        return block(editId)
+    } finally {
+        deleteQuietly(packageName, editId)
+    }
 }

@@ -40,13 +40,3 @@ class PlayCatalogClient internal constructor(publisherSupplier: () -> AndroidPub
         const val MAX_FULL_DESCRIPTION_CHARACTERS = 4000
     }
 }
-
-/** Reads from a throwaway edit and always deletes it: nothing is committed. */
-internal fun <T> AndroidPublisher.readEdit(packageName: String, block: (editId: String) -> T): T {
-    val editId = edits().insert(packageName, null).execute().id
-    try {
-        return block(editId)
-    } finally {
-        deleteQuietly(packageName, editId)
-    }
-}
