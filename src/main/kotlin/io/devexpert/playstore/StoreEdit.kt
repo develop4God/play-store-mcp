@@ -45,13 +45,15 @@ internal fun AndroidPublisher.commitStoreEdit(packageName: String, sendForReview
         val outcomeUnknown = committing && !(e is GoogleJsonResponseException && e.statusCode < HTTP_SERVER_ERROR)
         if (!outcomeUnknown) openEdit?.let { deleteQuietly(packageName, it) }
         val outcome = when {
-            outcomeUnknown -> "The commit may have been applied: check the Play Console (or get_app_details) before retrying."
-            !sendForReview && rejectsHold(e) ->
+            outcomeUnknown ->
+                "The commit may have been applied: check the Play Console (or get_app_details) before retrying. " +
+                    "Edit $openEdit was left open."
+            committing && !sendForReview && rejectsHold(e) ->
                 "Nothing was changed in Play. This app cannot hold changes back from review; to send them to Google review, " +
                     "run again with sendForReview=true."
             else -> "Nothing was changed in Play."
         }
-        WriteResult(false, null, "Operation failed: $reason. $outcome")
+        WriteResult(false, if (outcomeUnknown) openEdit else null, "Operation failed: $reason. $outcome")
     }
 }
 

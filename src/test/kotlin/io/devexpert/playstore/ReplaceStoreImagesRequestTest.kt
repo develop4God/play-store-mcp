@@ -98,6 +98,14 @@ class ReplaceStoreImagesRequestTest {
     }
 
     @Test
+    fun `language tags are case-sensitive like Play's, so a lowercase region is rejected`() {
+        listOf("en-us", "EN-US", "es-419x", "zh-hans").forEach { tag ->
+            assertFailsWith<InvalidRequestException>(tag) { validateLanguageTag(tag) }
+        }
+        listOf("en-US", "es-419", "zh-CN", "fil", "sr-Latn").forEach { assertEquals(it, validateLanguageTag(it)) }
+    }
+
+    @Test
     fun `rejects the same language and type twice`() {
         val one = entry("en-US", "phoneScreenshots", shot("a.png"))
         val two = entry("en-US", "phoneScreenshots", shot("b.png"))

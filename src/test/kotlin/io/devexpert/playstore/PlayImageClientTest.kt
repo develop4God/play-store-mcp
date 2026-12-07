@@ -232,6 +232,27 @@ class PlayImageClientTest {
     }
 
     @Test
+    fun `an unknown commit outcome names the edit that was kept`() {
+        api.networkFailure = { _, url -> url.contains(":commit") }
+
+        val result = client.replaceImages(request(phone()))
+
+        assertEquals("edit-1", result.editId)
+        assertContains(result.message, "edit-1")
+    }
+
+    @Test
+    fun `the sendForReview advice is only given when the commit itself was rejected`() {
+        api.errorMessage = "must not be set"
+        api.fail = { _, url -> if (url.contains("uploadType=resumable")) 400 else null }
+
+        val result = client.replaceImages(request(phone()))
+
+        assertFalse(result.success)
+        assertFalse(result.message.contains("sendForReview=true"))
+    }
+
+    @Test
     fun `a network failure before the commit still guarantees nothing changed`() {
         api.networkFailure = { _, url -> url.contains("uploadType=resumable") }
 

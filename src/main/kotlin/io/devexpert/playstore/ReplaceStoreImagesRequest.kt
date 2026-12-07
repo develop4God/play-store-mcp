@@ -5,8 +5,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+// Play tags are case-sensitive: lowercase language, UPPERCASE region (en-US), 3-digit region (es-419) or Titlecase script.
 
-private val LANGUAGE_TAG = Regex("^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+private val LANGUAGE_TAG = Regex("^[a-z]{2,3}(-([A-Z]{2}|[0-9]{3}|[A-Z][a-z]{3}))*$")
 private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg")
 
 fun validateLanguageTag(language: String): String {
