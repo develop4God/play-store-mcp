@@ -24,7 +24,7 @@ This MCP server provides tools to:
 - Edit the release notes of an existing release
 - Query the status of existing releases
 - Read what the Play Console shows for one language of the store listing (texts, video, images)
-- Replace the store listing images (icon, feature graphic, screenshots) of one language, saved as a draft
+- Replace the store listing images (icon, feature graphic, screenshots) in one or more languages in a single edit, saved as a draft (or sent to Google review with `sendForReview=true`)
 
 Production is held back by design: uploads there are drafts that are not sent for review; the final step stays a human action in the Play Console.
 

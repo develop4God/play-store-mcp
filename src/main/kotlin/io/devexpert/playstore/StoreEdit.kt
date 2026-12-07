@@ -10,6 +10,8 @@ data class WriteResult(val success: Boolean, val editId: String?, val message: S
 private val logger = LoggerFactory.getLogger("StoreEdit")
 
 private const val ERROR_IF_IN_REVIEW = "ERROR_IF_IN_REVIEW"
+private const val HTTP_SERVER_ERROR = 500
+private const val HOLD_REJECTED_MARKER = "must not be set"
 
 /**
  * The only way this server commits store-presence changes.
@@ -38,12 +40,12 @@ internal fun AndroidPublisher.commitStoreEdit(packageName: String, sendForReview
     } catch (e: Exception) {
         logger.error("Play write failed: {}", e.message)
         val reason = e.message ?: e.javaClass.simpleName
-        // A network failure while committing leaves the outcome unknown: Play may have applied the edit.
-        val outcomeUnknown = committing && e !is GoogleJsonResponseException
+        // A network failure or a server error (5xx) while committing leaves the outcome unknown: Play may have applied the edit.
+        val outcomeUnknown = committing && !(e is GoogleJsonResponseException && e.statusCode < HTTP_SERVER_ERROR)
         if (!outcomeUnknown) openEdit?.let { deleteQuietly(packageName, it) }
         val outcome = when {
             outcomeUnknown -> "The commit may have been applied: check the Play Console (or get_app_details) before retrying."
-            !sendForReview && reason.contains("must not be set") ->
+            !sendForReview && rejectsHold(e) ->
                 "Nothing was changed in Play. This app cannot hold changes back from review; to send them to Google review, " +
                     "run again with sendForReview=true."
             else -> "Nothing was changed in Play."
@@ -52,6 +54,15 @@ internal fun AndroidPublisher.commitStoreEdit(packageName: String, sendForReview
     }
 }
 
+// Google rejects the hold with a 400 whose message says the parameter must not be set; its structured error carries
+// no dedicated code, so the message (top-level or per-error) is the only signal.
+private fun rejectsHold(e: Exception): Boolean {
+    val json = e as? GoogleJsonResponseException ?: return HOLD_REJECTED_MARKER in e.message.orEmpty()
+    val messages = listOfNotNull(json.details?.message) + json.details?.errors.orEmpty().mapNotNull { it.message }
+    return json.statusCode == HTTP_BAD_REQUEST && messages.any { HOLD_REJECTED_MARKER in it }
+}
+
+private const val HTTP_BAD_REQUEST = 400
 private const val HELD = "Saved as a draft: it is NOT sent for review; send it for review in the Play Console."
 private const val SENT = "SENT TO GOOGLE REVIEW. With managed publishing on it will not go live until you publish it in the Play Console."
 

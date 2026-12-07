@@ -6,11 +6,6 @@ import org.slf4j.LoggerFactory
 import java.io.File
 
 /**
- * Outcome of a write command. [executed] is false for a dry run, in which case nothing was sent to Play.
- */
-data class CommandResult(val executed: Boolean, val success: Boolean, val message: String)
-
-/**
  * Applies the confirm gate: writes only reach the [PlayPublisher] when the request says `confirm=true`.
  */
 class ReleaseCommands(private val publisher: PlayPublisher) {
@@ -38,7 +33,8 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
             val sizeMb = File(request.apkPath).length() / BYTES_PER_MB
             return dryRunResult(
                 "upload ${request.apkPath} (${sizeMb} MB) to the ${request.track} track of " +
-                    "${request.packageName}, release notes in ${request.releaseNotes.keys.ifEmpty { setOf("no language") }}$held"
+                    "${request.packageName}, release notes in ${request.releaseNotes.keys.ifEmpty { setOf("no language") }}$held",
+                RELEASE_UNCHECKED
             )
         }
         return toCommandResult(publisher.deploy(request))
@@ -48,7 +44,8 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
         if (!request.confirm) {
             return dryRunResult(
                 "promote version ${request.versionCode} of ${request.packageName} " +
-                    "from ${request.fromTrack} to ${request.toTrack}"
+                    "from ${request.fromTrack} to ${request.toTrack}",
+                RELEASE_UNCHECKED
             )
         }
         return toCommandResult(publisher.promote(request))
@@ -58,7 +55,8 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
         if (!request.confirm) {
             return dryRunResult(
                 "replace the release notes of version ${request.versionCode} on the ${request.track} track of " +
-                    "${request.packageName} with notes in ${request.releaseNotes.keys}${heldNote(request.track)}"
+                    "${request.packageName} with notes in ${request.releaseNotes.keys}${heldNote(request.track)}",
+                RELEASE_UNCHECKED
             )
         }
         return toCommandResult(publisher.updateReleaseNotes(request))
@@ -86,14 +84,6 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
 
     private companion object {
         const val BYTES_PER_MB = 1024L * 1024L
+        const val RELEASE_UNCHECKED = "credentials, permissions, version code and track state"
     }
 }
-
-/** The result of a write that was not confirmed: states the plan and what was NOT checked. */
-internal fun dryRunResult(plan: String, unchecked: String = "credentials, permissions, version code and track state") =
-    CommandResult(
-        executed = false,
-        success = true,
-        message = "DRY RUN - nothing was sent to Google Play.\nWould $plan.\n" +
-            "Only the input was validated: $unchecked are not checked until you run again with confirm=true."
-    )

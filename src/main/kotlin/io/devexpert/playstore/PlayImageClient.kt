@@ -13,6 +13,7 @@ class PlayImageClient internal constructor(publisherSupplier: () -> AndroidPubli
     override fun replaceImages(request: ReplaceStoreImagesRequest): WriteResult {
         logger.info("Replacing images in {} slot(s) of {}", request.replacements.size, request.packageName)
         return publisher.commitStoreEdit(request.packageName, request.sendForReview) { editId ->
+            requireUnchangedSinceValidation(request)
             val summaries = request.replacements.map { replace(request.packageName, editId, it) }
             "Replaced " + summaries.joinToString("; ")
         }
@@ -26,5 +27,14 @@ class PlayImageClient internal constructor(publisherSupplier: () -> AndroidPubli
                 .execute().image?.id.orEmpty()
         }
         return "${replacement.language} ${replacement.imageType} (${ids.size} image(s), ids $ids)"
+    }
+
+    // The files were validated when the request was built, possibly minutes before this confirmed run.
+    private fun requireUnchangedSinceValidation(request: ReplaceStoreImagesRequest) {
+        request.replacements.flatMap { it.images }.forEach { image ->
+            if (File(image.path).length() != image.bytes) {
+                throw InvalidRequestException("${File(image.path).name} changed after it was validated; run again")
+            }
+        }
     }
 }

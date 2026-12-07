@@ -137,7 +137,7 @@ class PlayImageClientTest {
 
     @Test
     fun `a failed commit is reported and nothing is left open`() {
-        api.fail = { _, url -> if (url.contains(":commit")) 500 else null }
+        api.fail = { _, url -> if (url.contains(":commit")) 400 else null }
 
         val result = client.replaceImages(request(phone()))
 
@@ -165,6 +165,18 @@ class PlayImageClientTest {
         assertFalse(result.success)
         assertContains(result.message, "may have been applied")
         assertFalse(result.message.contains("Nothing was changed"))
+    }
+
+    @Test
+    fun `a server error answered to the commit does not claim that nothing changed`() {
+        api.fail = { _, url -> if (url.contains(":commit")) 503 else null }
+
+        val result = client.replaceImages(request(phone()))
+
+        assertFalse(result.success)
+        assertContains(result.message, "may have been applied")
+        assertFalse(result.message.contains("Nothing was changed"))
+        assertTrue(editDeletions().isEmpty())
     }
 
     @Test

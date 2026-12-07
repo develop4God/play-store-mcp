@@ -36,7 +36,7 @@ object StoreImageRules {
     val imageTypes: Set<String> = specs.keys
 
     // Validator: each throw rejects one distinct rule with its own message.
-    @Suppress("ThrowsCount", "TooGenericExceptionCaught")
+    @Suppress("ThrowsCount")
     fun validate(file: File, imageType: String): ImageInfo {
         val spec = specs[imageType]
             ?: throw InvalidRequestException("imageType must be one of $imageTypes, got '$imageType'")
@@ -44,18 +44,13 @@ object StoreImageRules {
         if (file.length() > spec.maxBytes) {
             throw InvalidRequestException("$name: $imageType must be at most ${spec.maxBytes / KB} KB; the file is ${file.length() / KB} KB")
         }
-        // The header gives format and size without decoding pixels, so a crafted file cannot exhaust memory.
+        // The header gives format, size and alpha without decoding pixels, so a crafted file cannot exhaust memory.
         val header = readHeader(file) ?: throw InvalidRequestException("$name is not a PNG or JPEG image")
         if (header.format !in spec.formats) {
             throw InvalidRequestException("$name: $imageType must be one of ${spec.formats}; the file is ${header.format}")
         }
         checkSize(name, imageType, spec, header.width, header.height)
-        val image = try {
-            ImageIO.read(file)
-        } catch (e: Exception) {
-            null
-        } ?: throw InvalidRequestException("$name could not be read as an image")
-        if (!spec.alphaAllowed && image.colorModel.hasAlpha()) {
+        if (!spec.alphaAllowed && hasAlpha(file) ?: throw InvalidRequestException("$name could not be read as an image")) {
             throw InvalidRequestException("$name: $imageType must not have an alpha (transparency) channel")
         }
         return ImageInfo(file.path, header.format, header.width, header.height, file.length())
@@ -71,6 +66,23 @@ object StoreImageRules {
             try {
                 reader.input = input
                 Header(reader.formatName.lowercase(), reader.getWidth(0), reader.getHeight(0))
+            } finally {
+                reader.dispose()
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    // Runs only after the size is known to be in range. The raw type comes from the colour type and palette/tRNS chunks,
+    // so no pixels are decoded; null means the file is unreadable.
+    @Suppress("TooGenericExceptionCaught")
+    private fun hasAlpha(file: File): Boolean? = try {
+        ImageIO.createImageInputStream(file)?.use { input ->
+            val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
+            try {
+                reader.input = input
+                reader.getRawImageType(0)?.colorModel?.hasAlpha() ?: false
             } finally {
                 reader.dispose()
             }
