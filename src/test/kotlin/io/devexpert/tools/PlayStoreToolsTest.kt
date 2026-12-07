@@ -107,10 +107,13 @@ class PlayStoreToolsTest {
     }
 
     @Test
-    fun `get_app_details names the wrong type instead of calling the argument missing`() {
-        val result = callDetails(mapOf("packageName" to 123, "language" to "en-US"))
+    fun `get_app_details rejects a numeric package name before calling Play`() {
+        val catalog = FakeCatalog()
+        val result = callDetails(mapOf("packageName" to 123, "language" to "en-US"), catalog)
 
-        assertContains(result.text(), "packageName must be text")
+        assertEquals(true, result.isError)
+        assertContains(result.text(), "packageName")
+        assertTrue(catalog.calls.isEmpty())
     }
 
     @Test

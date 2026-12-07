@@ -35,13 +35,16 @@ internal class FakePlayApi {
     /** Returns an HTTP status to force for a request, or null to let it succeed. */
     var fail: (method: String, url: String) -> Int? = { _, _ -> null }
 
-    /** Returns true to make a request die with a network error (e.g. a timeout) instead of answering. */
     /** The message Google puts in an error body; defaults to a generic one. */
     var errorMessage: String? = null
+
+    /** When set, replaces the body answered to an image upload (default: an image with an id). */
+    var imageUploadResponse: String? = null
 
     /** When true, error answers carry a plain-text body instead of Google's JSON error, as a proxy or gateway would send. */
     var plainTextErrors = false
 
+    /** Returns true to make a request die with a network error (e.g. a timeout) instead of answering. */
     var networkFailure: (method: String, url: String) -> Boolean = { _, _ -> false }
 
     val publisher: AndroidPublisher = AndroidPublisher.Builder(
@@ -68,7 +71,7 @@ internal class FakePlayApi {
         val path = URI(url).path
         return when {
             url.contains("upload_id=") && path.contains("/listings/") ->
-                json("""{"image": {"id": "img-${++imageCounter}", "sha256": "sha"}}""")
+                json(imageUploadResponse ?: """{"image": {"id": "img-${++imageCounter}", "sha256": "sha"}}""")
             url.contains("upload_id=") -> json("""{"versionCode": $uploadedVersionCode}""")
             url.contains("uploadType=resumable") ->
                 MockLowLevelHttpResponse().setStatusCode(200).addHeader("Location", "$url&upload_id=1")

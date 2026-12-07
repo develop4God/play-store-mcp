@@ -103,8 +103,10 @@ object StoreImageRules {
         return generateSequence(root.firstChild) { it.nextSibling }.any { it.nodeName == "tRNS" }
     }
 
-    internal fun sha256Of(file: File): String =
-        MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+    internal fun sha256Of(file: File): String = sha256Of(file.readBytes())
+
+    internal fun sha256Of(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun checkSize(name: String, imageType: String, spec: Spec, width: Int, height: Int) {
         val exact = spec.exactSize

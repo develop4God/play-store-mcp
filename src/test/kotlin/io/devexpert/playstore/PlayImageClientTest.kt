@@ -205,6 +205,18 @@ class PlayImageClientTest {
     }
 
     @Test
+    fun `an upload answered without an image id fails the edit instead of committing fewer images`() {
+        api.imageUploadResponse = "{}"
+
+        val result = client.replaceImages(request(phone()))
+
+        assertFalse(result.success)
+        assertContains(result.message, "Nothing was changed in Play")
+        assertTrue(api.requestsTo("POST", ":commit").isEmpty())
+        assertEquals(1, editDeletions().size)
+    }
+
+    @Test
     fun `a network failure before the commit still guarantees nothing changed`() {
         api.networkFailure = { _, url -> url.contains("uploadType=resumable") }
 

@@ -11,7 +11,7 @@ import io.devexpert.playstore.ReplaceStoreImagesRequest
 import io.devexpert.playstore.StoreImageSlots
 import io.devexpert.playstore.TrackPolicy
 import io.devexpert.playstore.UpdateReleaseNotesRequest
-import io.modelcontextprotocol.kotlin.sdk.CallToolRequest
+import io.devexpert.playstore.requireString
 import io.modelcontextprotocol.kotlin.sdk.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.TextContent
 import io.modelcontextprotocol.kotlin.sdk.Tool
@@ -127,7 +127,7 @@ class PlayStoreTools(
             ),
         ) { request ->
             handle {
-                catalog.appDetails(request.requireText("packageName"), request.requireText("language"))
+                catalog.appDetails(request.arguments.requireString("packageName"), request.arguments.requireString("language"))
             }
         }
     }
@@ -180,12 +180,6 @@ class PlayStoreTools(
                 put("required", JsonArray(listOf("language", "imageType", "imagePaths").map { JsonPrimitive(it) }))
             }
         )
-    }
-
-    private fun CallToolRequest.requireText(key: String): String {
-        val primitive = arguments[key] as? JsonPrimitive ?: throw InvalidRequestException("$key is required")
-        if (!primitive.isString) throw InvalidRequestException("$key must be text")
-        return primitive.content
     }
 
     /** Runs [block] off the main thread and maps validation and API failures to MCP error results. */

@@ -19,8 +19,9 @@ private const val HOLD_REJECTED_MARKER = "must not be set"
  * By default ([sendForReview] false) the commit is held back from Google review with `changesNotSentForReview=true`.
  * Some apps (those Google reviews automatically) reject that flag; for them the caller must opt in with
  * `sendForReview=true`, which commits without it. This is never done silently: a rejected hold is reported as an
- * error. A send never cancels a review already in progress (`ERROR_IF_IN_REVIEW`). If [block] or the commit fails,
- * the edit is deleted and nothing changes in Play.
+ * error. A send never cancels a review already in progress (`ERROR_IF_IN_REVIEW`). If [block] or the commit is
+ * rejected, the edit is deleted and nothing changes in Play. If the commit dies on a network error or a 5xx, Play may
+ * have applied it: the edit is kept and the result says so, so a caller must not retry blindly.
  */
 // Error boundary: any failure must clean up the open edit and become a failed result.
 @Suppress("TooGenericExceptionCaught")
