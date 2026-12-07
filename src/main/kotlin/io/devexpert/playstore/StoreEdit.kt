@@ -66,7 +66,7 @@ private const val HTTP_BAD_REQUEST = 400
 private const val HELD = "Saved as a draft: it is NOT sent for review; send it for review in the Play Console."
 private const val SENT = "SENT TO GOOGLE REVIEW. With managed publishing on it will not go live until you publish it in the Play Console."
 
-private fun AndroidPublisher.deleteQuietly(packageName: String, editId: String) {
+internal fun AndroidPublisher.deleteQuietly(packageName: String, editId: String) {
     runCatching { edits().delete(packageName, editId).execute() }
         .onFailure { logger.warn("Could not delete the open edit {}: {}", editId, it.message) }
 }

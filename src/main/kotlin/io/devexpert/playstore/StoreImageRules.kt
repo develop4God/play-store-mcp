@@ -1,10 +1,12 @@
 package io.devexpert.playstore
 
 import java.io.File
+import java.security.MessageDigest
 import javax.imageio.ImageIO
+import javax.imageio.ImageReader
 
 /** A local image that passed [StoreImageRules]; [format] is read from the file's content, not its name. */
-data class ImageInfo(val path: String, val format: String, val width: Int, val height: Int, val bytes: Long) {
+data class ImageInfo(val path: String, val format: String, val width: Int, val height: Int, val bytes: Long, val sha256: String) {
     val mimeType: String get() = if (format == "png") "image/png" else "image/jpeg"
 }
 
@@ -20,6 +22,7 @@ object StoreImageRules {
     private const val FEATURE_HEIGHT = 500
     private const val MIN_SCREENSHOT_SIDE = 320
     private const val MAX_SCREENSHOT_SIDE = 3840
+    private const val PNG_METADATA_FORMAT = "javax_imageio_png_1.0"
 
     private data class Spec(val maxBytes: Long, val exactSize: Pair<Int, Int>?, val formats: Set<String>, val alphaAllowed: Boolean)
 
@@ -53,7 +56,7 @@ object StoreImageRules {
         if (!spec.alphaAllowed && hasAlpha(file) ?: throw InvalidRequestException("$name could not be read as an image")) {
             throw InvalidRequestException("$name: $imageType must not have an alpha (transparency) channel")
         }
-        return ImageInfo(file.path, header.format, header.width, header.height, file.length())
+        return ImageInfo(file.path, header.format, header.width, header.height, file.length(), sha256Of(file))
     }
 
     private data class Header(val format: String, val width: Int, val height: Int)
@@ -82,7 +85,8 @@ object StoreImageRules {
             val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
             try {
                 reader.input = input
-                reader.getRawImageType(0)?.colorModel?.hasAlpha() ?: false
+                val rawAlpha = reader.getRawImageType(0)?.colorModel?.hasAlpha() ?: false
+                rawAlpha || declaresTransparentColor(reader)
             } finally {
                 reader.dispose()
             }
@@ -90,6 +94,17 @@ object StoreImageRules {
     } catch (e: Exception) {
         null
     }
+
+    // A PNG can stay RGB or gray and still be transparent through a tRNS chunk, which the raw colour model does not show.
+    private fun declaresTransparentColor(reader: ImageReader): Boolean {
+        val metadata = reader.getImageMetadata(0)
+        if (metadata?.nativeMetadataFormatName != PNG_METADATA_FORMAT) return false
+        val root = metadata.getAsTree(PNG_METADATA_FORMAT)
+        return generateSequence(root.firstChild) { it.nextSibling }.any { it.nodeName == "tRNS" }
+    }
+
+    internal fun sha256Of(file: File): String =
+        MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
     private fun checkSize(name: String, imageType: String, spec: Spec, width: Int, height: Int) {
         val exact = spec.exactSize

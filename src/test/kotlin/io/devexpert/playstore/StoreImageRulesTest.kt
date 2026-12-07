@@ -84,6 +84,11 @@ class StoreImageRulesTest {
     }
 
     @Test
+    fun `rejects an RGB PNG whose transparency is declared in a tRNS chunk`() {
+        assertContains(rejection(images.pngWithTransparentColor("t.png", 1080, 1920), "phoneScreenshots"), "alpha")
+    }
+
+    @Test
     fun `rejects an unsupported image type`() {
         assertContains(rejection(images.png("a.png", 512, 512), "tvBanner"), "imageType must be one of")
     }

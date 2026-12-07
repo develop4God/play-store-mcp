@@ -180,6 +180,31 @@ class PlayImageClientTest {
     }
 
     @Test
+    fun `a rejection with a plain-text body is still a definite failure`() {
+        api.plainTextErrors = true
+        api.fail = { _, url -> if (url.contains(":commit")) 403 else null }
+
+        val result = client.replaceImages(request(phone()))
+
+        assertFalse(result.success)
+        assertContains(result.message, "Nothing was changed in Play")
+        assertEquals(1, editDeletions().size)
+    }
+
+    @Test
+    fun `a same-sized file with other content is not uploaded`() {
+        val req = request(phone())
+        val file = File(req.replacements.first().images.first().path)
+        file.writeBytes(ByteArray(file.length().toInt()) { 1 })
+
+        val result = client.replaceImages(req)
+
+        assertFalse(result.success)
+        assertContains(result.message, "changed after it was validated")
+        assertTrue(api.requests.none { it.url.contains("uploadType") })
+    }
+
+    @Test
     fun `a network failure before the commit still guarantees nothing changed`() {
         api.networkFailure = { _, url -> url.contains("uploadType=resumable") }
 

@@ -39,6 +39,9 @@ internal class FakePlayApi {
     /** The message Google puts in an error body; defaults to a generic one. */
     var errorMessage: String? = null
 
+    /** When true, error answers carry a plain-text body instead of Google's JSON error, as a proxy or gateway would send. */
+    var plainTextErrors = false
+
     var networkFailure: (method: String, url: String) -> Boolean = { _, _ -> false }
 
     val publisher: AndroidPublisher = AndroidPublisher.Builder(
@@ -88,7 +91,12 @@ internal class FakePlayApi {
     private fun json(body: String) =
         MockLowLevelHttpResponse().setStatusCode(200).setContentType("application/json").setContent(body)
 
-    private fun error(status: Int) = MockLowLevelHttpResponse().setStatusCode(status)
+    private fun error(status: Int): MockLowLevelHttpResponse {
+        if (plainTextErrors) return MockLowLevelHttpResponse().setStatusCode(status).setContentType("text/plain").setContent("error $status")
+        return jsonError(status)
+    }
+
+    private fun jsonError(status: Int) = MockLowLevelHttpResponse().setStatusCode(status)
         .setContentType("application/json")
         .setContent("""{"error": {"code": $status, "message": "${errorMessage ?: "fake error $status"}"}}""")
 }

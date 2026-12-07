@@ -32,7 +32,7 @@ class PlayImageClient internal constructor(publisherSupplier: () -> AndroidPubli
     // The files were validated when the request was built, possibly minutes before this confirmed run.
     private fun requireUnchangedSinceValidation(request: ReplaceStoreImagesRequest) {
         request.replacements.flatMap { it.images }.forEach { image ->
-            if (File(image.path).length() != image.bytes) {
+            if (!File(image.path).isFile || StoreImageRules.sha256Of(File(image.path)) != image.sha256) {
                 throw InvalidRequestException("${File(image.path).name} changed after it was validated; run again")
             }
         }
