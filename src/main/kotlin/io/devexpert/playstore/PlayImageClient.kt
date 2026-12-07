@@ -24,7 +24,13 @@ class PlayImageClient internal constructor(publisherSupplier: () -> AndroidPubli
         val images = publisher.edits().images()
         images.deleteall(packageName, editId, replacement.language, replacement.imageType).execute()
         val ids = contents.map { (image, bytes) ->
-            val id = images.upload(packageName, editId, replacement.language, replacement.imageType, ByteArrayContent(image.mimeType, bytes))
+            val id = images.upload(
+                packageName,
+                editId,
+                replacement.language,
+                replacement.imageType,
+                ByteArrayContent(image.mimeType, bytes),
+            )
                 .execute().image?.id
             id ?: throw PlayStoreException("Play accepted an upload of ${File(image.path).name} but returned no image")
         }

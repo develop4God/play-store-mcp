@@ -19,11 +19,15 @@ class ImageCommandsTest {
     private fun request(confirm: Boolean, sendForReview: Boolean = false) = ReplaceStoreImagesRequest(
         "com.example.app",
         listOf(
-            ImageReplacement("en-US", "phoneScreenshots", listOf(images.png("one.png", 1080, 1920).path, images.png("two.png", 1080, 1920).path)),
-            ImageReplacement("es-419", "icon", listOf(images.png("icon.png", 512, 512).path))
+            ImageReplacement(
+                "en-US",
+                "phoneScreenshots",
+                listOf(images.png("one.png", 1080, 1920).path, images.png("two.png", 1080, 1920).path),
+            ),
+            ImageReplacement("es-419", "icon", listOf(images.png("icon.png", 512, 512).path)),
         ),
         confirm,
-        sendForReview
+        sendForReview,
     )
 
     @Test

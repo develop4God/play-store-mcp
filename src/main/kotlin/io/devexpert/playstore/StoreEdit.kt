@@ -4,9 +4,6 @@ import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.services.androidpublisher.AndroidPublisher
 import org.slf4j.LoggerFactory
 
-/** Outcome of a store-presence write. */
-data class WriteResult(val success: Boolean, val editId: String?, val message: String)
-
 private val logger = LoggerFactory.getLogger("StoreEdit")
 
 private const val ERROR_IF_IN_REVIEW = "ERROR_IF_IN_REVIEW"
@@ -38,23 +35,40 @@ internal fun AndroidPublisher.commitStoreEdit(packageName: String, sendForReview
         commit.execute()
         openEdit = null
         WriteResult(true, editId, "$summary. ${if (sendForReview) SENT else HELD}")
+    } catch (e: GoogleJsonResponseException) {
+        // A 4xx is a definite answer from Play; a 5xx while committing leaves the outcome unknown.
+        failedWrite(
+            packageName,
+            openEdit,
+            FailureContext(
+                committing,
+                sendForReview,
+                outcomeUnknown =
+                committing && e.statusCode >= HTTP_SERVER_ERROR,
+            ),
+            e,
+        )
     } catch (e: Exception) {
-        val reason = e.message ?: e.javaClass.simpleName
-        // A network failure or a server error (5xx) while committing leaves the outcome unknown: Play may have applied the edit.
-        val outcomeUnknown = committing && !(e is GoogleJsonResponseException && e.statusCode < HTTP_SERVER_ERROR)
-        logger.error("Play write failed (edit {}, outcome unknown: {}): {}", openEdit, outcomeUnknown, e.message)
-        if (!outcomeUnknown) openEdit?.let { deleteQuietly(packageName, it) }
-        val outcome = when {
-            outcomeUnknown ->
-                "The commit may have been applied: check the Play Console (or get_app_details) before retrying. " +
-                    "Edit $openEdit was left open."
-            committing && !sendForReview && rejectsHold(e) ->
-                "Nothing was changed in Play. This app cannot hold changes back from review; to send them to Google review, " +
-                    "run again with sendForReview=true."
-            else -> "Nothing was changed in Play."
-        }
-        WriteResult(false, if (outcomeUnknown) openEdit else null, "Operation failed: $reason. $outcome")
+        // A network failure while committing leaves the outcome unknown: Play may have applied the edit.
+        failedWrite(packageName, openEdit, FailureContext(committing, sendForReview, outcomeUnknown = committing), e)
     }
+}
+
+private data class FailureContext(val committing: Boolean, val sendForReview: Boolean, val outcomeUnknown: Boolean)
+
+private fun AndroidPublisher.failedWrite(packageName: String, openEdit: String?, context: FailureContext, e: Exception): WriteResult {
+    logger.error("Play write failed (edit {}, outcome unknown: {}): {}", openEdit, context.outcomeUnknown, e.message)
+    if (!context.outcomeUnknown) openEdit?.let { deleteQuietly(packageName, it) }
+    val outcome = when {
+        context.outcomeUnknown ->
+            "The commit may have been applied: check the Play Console (or get_app_details) before retrying. Edit $openEdit was left open."
+        context.committing && !context.sendForReview && rejectsHold(e) ->
+            "Nothing was changed in Play. This app cannot hold changes back from review; to send them to Google review, " +
+                "run again with sendForReview=true."
+        else -> "Nothing was changed in Play."
+    }
+    val reason = e.message ?: e.javaClass.simpleName
+    return WriteResult(false, if (context.outcomeUnknown) openEdit else null, "Operation failed: $reason. $outcome")
 }
 
 // Google rejects the hold with a 400 whose message says the parameter must not be set; its structured error carries

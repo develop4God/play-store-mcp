@@ -22,18 +22,20 @@ object StoreImageRules {
     private const val FEATURE_HEIGHT = 500
     private const val MIN_SCREENSHOT_SIDE = 320
     private const val MAX_SCREENSHOT_SIDE = 3840
+    private const val MAX_SCREENSHOT_BYTES = 8 * MB
+    private const val MAX_FEATURE_GRAPHIC_BYTES = 15 * MB
     private const val PNG_METADATA_FORMAT = "javax_imageio_png_1.0"
 
     private data class Spec(val maxBytes: Long, val exactSize: Pair<Int, Int>?, val formats: Set<String>, val alphaAllowed: Boolean)
 
-    private val screenshot = Spec(8 * MB, null, setOf("png", "jpeg"), alphaAllowed = false)
+    private val screenshot = Spec(MAX_SCREENSHOT_BYTES, null, setOf("png", "jpeg"), alphaAllowed = false)
 
     private val specs = mapOf(
         "icon" to Spec(1 * MB, ICON_SIZE to ICON_SIZE, setOf("png"), alphaAllowed = true),
-        "featureGraphic" to Spec(15 * MB, FEATURE_WIDTH to FEATURE_HEIGHT, setOf("png", "jpeg"), alphaAllowed = false),
+        "featureGraphic" to Spec(MAX_FEATURE_GRAPHIC_BYTES, FEATURE_WIDTH to FEATURE_HEIGHT, setOf("png", "jpeg"), alphaAllowed = false),
         "phoneScreenshots" to screenshot,
         "sevenInchScreenshots" to screenshot,
-        "tenInchScreenshots" to screenshot
+        "tenInchScreenshots" to screenshot,
     )
 
     val imageTypes: Set<String> = specs.keys
@@ -45,7 +47,9 @@ object StoreImageRules {
             ?: throw InvalidRequestException("imageType must be one of $imageTypes, got '$imageType'")
         val name = file.name
         if (file.length() > spec.maxBytes) {
-            throw InvalidRequestException("$name: $imageType must be at most ${spec.maxBytes / KB} KB; the file is ${file.length() / KB} KB")
+            throw InvalidRequestException(
+                "$name: $imageType must be at most ${spec.maxBytes / KB} KB; the file is ${file.length() / KB} KB",
+            )
         }
         // The header gives format, size and alpha without decoding pixels, so a crafted file cannot exhaust memory.
         val header = readHeader(file) ?: throw InvalidRequestException("$name is not a PNG or JPEG image")
@@ -61,38 +65,26 @@ object StoreImageRules {
 
     private data class Header(val format: String, val width: Int, val height: Int)
 
-    // The reader may reject a corrupt header in several ways; any of them means "not a usable image".
-    @Suppress("TooGenericExceptionCaught")
-    private fun readHeader(file: File): Header? = try {
+    // The reader may reject a corrupt file in several ways; any of them means "not a usable image", reported as null.
+    private fun <T> withReader(file: File, block: (ImageReader) -> T): T? = runCatching {
         ImageIO.createImageInputStream(file)?.use { input ->
-            val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
+            val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return@use null
             try {
                 reader.input = input
-                Header(reader.formatName.lowercase(), reader.getWidth(0), reader.getHeight(0))
+                block(reader)
             } finally {
                 reader.dispose()
             }
         }
-    } catch (e: Exception) {
-        null
-    }
+    }.getOrNull()
+
+    private fun readHeader(file: File): Header? =
+        withReader(file) { reader -> Header(reader.formatName.lowercase(), reader.getWidth(0), reader.getHeight(0)) }
 
     // Runs only after the size is known to be in range. The raw type comes from the colour type and palette/tRNS chunks,
     // so no pixels are decoded; null means the file is unreadable.
-    @Suppress("TooGenericExceptionCaught")
-    private fun hasAlpha(file: File): Boolean? = try {
-        ImageIO.createImageInputStream(file)?.use { input ->
-            val reader = ImageIO.getImageReaders(input).takeIf { it.hasNext() }?.next() ?: return null
-            try {
-                reader.input = input
-                val rawAlpha = reader.getRawImageType(0)?.colorModel?.hasAlpha() ?: false
-                rawAlpha || declaresTransparentColor(reader)
-            } finally {
-                reader.dispose()
-            }
-        }
-    } catch (e: Exception) {
-        null
+    private fun hasAlpha(file: File): Boolean? = withReader(file) { reader ->
+        (reader.getRawImageType(0)?.colorModel?.hasAlpha() ?: false) || declaresTransparentColor(reader)
     }
 
     // A PNG can stay RGB or gray and still be transparent through a tRNS chunk, which the raw colour model does not show.
@@ -119,7 +111,7 @@ object StoreImageRules {
         val sides = listOf(width, height)
         if (sides.any { it !in MIN_SCREENSHOT_SIDE..MAX_SCREENSHOT_SIDE }) {
             throw InvalidRequestException(
-                "$name: $imageType sides must be $MIN_SCREENSHOT_SIDE-$MAX_SCREENSHOT_SIDE px; the image is ${width}x$height"
+                "$name: $imageType sides must be $MIN_SCREENSHOT_SIDE-$MAX_SCREENSHOT_SIDE px; the image is ${width}x$height",
             )
         }
     }

@@ -27,7 +27,11 @@ data class ImageReplacement(val language: String, val imageType: String, val ima
         val max = StoreImageSlots.maxPerType[imageType]
             ?: throw InvalidRequestException("imageType must be one of ${StoreImageSlots.maxPerType.keys}, got '$imageType'")
         if (imagePaths.isEmpty()) throw InvalidRequestException("imagePaths must list at least one image ($language $imageType)")
-        if (imagePaths.size > max) throw InvalidRequestException("$imageType takes at most $max image(s); got ${imagePaths.size} for $language")
+        if (imagePaths.size >
+            max
+        ) {
+            throw InvalidRequestException("$imageType takes at most $max image(s); got ${imagePaths.size} for $language")
+        }
         if (imagePaths.map { File(it).canonicalPath }.toSet().size != imagePaths.size) {
             throw InvalidRequestException("imagePaths must not repeat a file ($language $imageType)")
         }
@@ -44,7 +48,7 @@ data class ReplaceStoreImagesRequest(
     val packageName: String,
     val replacements: List<ImageReplacement>,
     val confirm: Boolean,
-    val sendForReview: Boolean = false
+    val sendForReview: Boolean = false,
 ) {
     init {
         validatePackageName(packageName)
@@ -58,7 +62,7 @@ data class ReplaceStoreImagesRequest(
             packageName = args.requireString("packageName"),
             replacements = args.requireReplacements(),
             confirm = args.optionalConfirm(),
-            sendForReview = args.optionalBoolean("sendForReview")
+            sendForReview = args.optionalBoolean("sendForReview"),
         )
 
         private fun Map<String, JsonElement>.requireReplacements(): List<ImageReplacement> {

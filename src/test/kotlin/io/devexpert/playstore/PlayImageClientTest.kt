@@ -42,7 +42,9 @@ class PlayImageClientTest {
 
     @Test
     fun `several languages go through one edit and one commit`() {
-        val result = client.replaceImages(request(phone("en-US", 2), phone("es-419", 2), slot("pt-BR", "icon", images.png("i.png", 512, 512))))
+        val result = client.replaceImages(
+            request(phone("en-US", 2), phone("es-419", 2), slot("pt-BR", "icon", images.png("i.png", 512, 512))),
+        )
 
         assertTrue(result.success)
         assertEquals(1, api.requestsTo("POST", "/edits").filter { it.url.endsWith("/edits") }.size)

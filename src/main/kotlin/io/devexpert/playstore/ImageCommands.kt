@@ -7,16 +7,25 @@ class ImageCommands(private val publisher: PlayImagePublisher) {
     fun replaceImages(request: ReplaceStoreImagesRequest): CommandResult {
         if (!request.confirm) {
             val plan = request.replacements.joinToString("; ") { replacement ->
-                val files = replacement.images.joinToString(", ") { "${File(it.path).name} (${it.width}x${it.height}, ${it.bytes / BYTES_PER_KB} KB)" }
+                val files = replacement.images.joinToString(", ") {
+                    "${File(it.path).name} (${it.width}x${it.height}, ${it.bytes / BYTES_PER_KB} KB)"
+                }
                 "${replacement.language} ${replacement.imageType}: $files"
             }
             return dryRunResult(
-                "delete the current images of these slots of ${request.packageName} and upload, in this order: $plan. ${reviewNote(request)}",
-                unchecked = "credentials, permissions and the current images"
+                "delete the current images of these slots of ${request.packageName} and upload, in this order: $plan. ${reviewNote(
+                    request,
+                )}",
+                unchecked = "credentials, permissions and the current images",
             )
         }
         val result = publisher.replaceImages(request)
-        return CommandResult(executed = true, success = result.success, message = (if (result.success) "SUCCESS\n" else "FAILED\n") + result.message)
+        return CommandResult(
+            executed = true,
+            success = result.success,
+            message =
+            (if (result.success) "SUCCESS\n" else "FAILED\n") + result.message,
+        )
     }
 
     private fun reviewNote(request: ReplaceStoreImagesRequest) = if (request.sendForReview) {

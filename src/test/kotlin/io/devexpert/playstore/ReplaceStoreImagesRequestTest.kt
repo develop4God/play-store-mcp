@@ -31,11 +31,10 @@ class ReplaceStoreImagesRequestTest {
         put("imagePaths", buildJsonArray { paths.forEach { add(it) } })
     }
 
-    private fun args(vararg entries: JsonElement, extra: Map<String, JsonElement> = emptyMap()) =
-        mapOf<String, JsonElement>(
-            "packageName" to JsonPrimitive("com.example.app"),
-            "replacements" to JsonArray(entries.toList())
-        ) + extra
+    private fun args(vararg entries: JsonElement, extra: Map<String, JsonElement> = emptyMap()) = mapOf<String, JsonElement>(
+        "packageName" to JsonPrimitive("com.example.app"),
+        "replacements" to JsonArray(entries.toList()),
+    ) + extra
 
     private fun rejection(args: Map<String, JsonElement>) =
         assertFailsWith<InvalidRequestException> { ReplaceStoreImagesRequest.parse(args) }.message.orEmpty()
@@ -45,8 +44,8 @@ class ReplaceStoreImagesRequestTest {
         val request = ReplaceStoreImagesRequest.parse(
             args(
                 entry("en-US", "phoneScreenshots", shot("b.png"), shot("a.png")),
-                entry("es-419", "phoneScreenshots", shot("c.png"))
-            )
+                entry("es-419", "phoneScreenshots", shot("c.png")),
+            ),
         )
 
         assertEquals(listOf("en-US", "es-419"), request.replacements.map { it.language })
@@ -68,7 +67,9 @@ class ReplaceStoreImagesRequestTest {
 
     @Test
     fun `sendForReview is off unless asked for`() {
-        val request = ReplaceStoreImagesRequest.parse(args(entry("en-US", "phoneScreenshots", shot("a.png"))) + ("confirm" to JsonPrimitive(true)))
+        val request = ReplaceStoreImagesRequest.parse(
+            args(entry("en-US", "phoneScreenshots", shot("a.png"))) + ("confirm" to JsonPrimitive(true)),
+        )
 
         assertFalse(request.sendForReview)
     }
@@ -86,13 +87,25 @@ class ReplaceStoreImagesRequestTest {
         assertContains(rejection(args()), "at least one entry")
         assertContains(rejection(args(JsonPrimitive("x"))), "must be an object")
         assertContains(rejection(args(buildJsonObject { put("language", "en-US") })), "imageType is required")
-        assertContains(rejection(args(buildJsonObject { put("language", "en-US"); put("imageType", "icon") })), "imagePaths must be an array")
+        assertContains(
+            rejection(
+                args(
+                    buildJsonObject {
+                        put("language", "en-US")
+                        put("imageType", "icon")
+                    },
+                ),
+            ),
+            "imagePaths must be an array",
+        )
     }
 
     @Test
     fun `rejects an invalid package, language or image type`() {
         val good = entry("en-US", "phoneScreenshots", shot("a.png"))
-        assertFailsWith<InvalidRequestException> { ReplaceStoreImagesRequest.parse(args(good) + ("packageName" to JsonPrimitive("bad name"))) }
+        assertFailsWith<InvalidRequestException> {
+            ReplaceStoreImagesRequest.parse(args(good) + ("packageName" to JsonPrimitive("bad name")))
+        }
         assertContains(rejection(args(entry("english", "phoneScreenshots", shot("a.png")))), "language must be")
         assertContains(rejection(args(entry("en-US", "tvBanner", shot("a.png")))), "imageType must be one of")
     }
@@ -118,8 +131,8 @@ class ReplaceStoreImagesRequestTest {
         val request = ReplaceStoreImagesRequest.parse(
             args(
                 entry("en-US", "phoneScreenshots", shot("a.png")),
-                entry("en-US", "icon", images.png("i.png", 512, 512).path)
-            )
+                entry("en-US", "icon", images.png("i.png", 512, 512).path),
+            ),
         )
 
         assertEquals(2, request.replacements.size)
@@ -132,7 +145,12 @@ class ReplaceStoreImagesRequestTest {
         val icons = arrayOf(images.png("i1.png", 512, 512).path, images.png("i2.png", 512, 512).path)
         assertContains(rejection(args(entry("en-US", "icon", *icons))), "at most 1")
         assertContains(rejection(args(entry("en-US", "phoneScreenshots"))), "at least one image")
-        assertEquals(8, ReplaceStoreImagesRequest.parse(args(entry("en-US", "phoneScreenshots", *nine.take(8).toTypedArray()))).replacements[0].images.size)
+        assertEquals(
+            8,
+            ReplaceStoreImagesRequest.parse(
+                args(entry("en-US", "phoneScreenshots", *nine.take(8).toTypedArray())),
+            ).replacements[0].images.size,
+        )
     }
 
     @Test

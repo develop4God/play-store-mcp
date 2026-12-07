@@ -12,6 +12,8 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
     private val logger = LoggerFactory.getLogger(ReleaseCommands::class.java)
     private val json = Json { prettyPrint = true }
 
+    // Error boundary: any Play API failure becomes a failed CommandResult instead of escaping to the transport.
+    @Suppress("TooGenericExceptionCaught")
     fun listReleases(packageName: String): CommandResult {
         val validated = validatePackageName(packageName)
         return try {
@@ -19,7 +21,7 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
             CommandResult(
                 executed = true,
                 success = true,
-                message = json.encodeToString(ListSerializer(PlayStoreRelease.serializer()), releases)
+                message = json.encodeToString(ListSerializer(PlayStoreRelease.serializer()), releases),
             )
         } catch (e: Exception) {
             logger.error("Listing releases failed: {}", e.message)
@@ -29,23 +31,31 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
 
     fun deploy(request: DeployRequest): CommandResult {
         if (!request.confirm) {
-            val held = heldNote(request.track)
+            val held = if (request.sendForReview) SENT_FOR_REVIEW_NOTE else heldNote(request.track)
             val sizeMb = File(request.apkPath).length() / BYTES_PER_MB
             return dryRunResult(
-                "upload ${request.apkPath} (${sizeMb} MB) to the ${request.track} track of " +
-                    "${request.packageName}, release notes in ${request.releaseNotes.keys.ifEmpty { setOf("no language") }}$held",
-                RELEASE_UNCHECKED
+                "upload ${request.apkPath} ($sizeMb MB) to the ${request.track} track of " +
+                    "${request.packageName}, release notes in ${request.releaseNotes.keys.ifEmpty { setOf("no language") }}" +
+                    "${priorityNote(request)}$held",
+                RELEASE_UNCHECKED,
             )
         }
-        return toCommandResult(publisher.deploy(request))
+        val result = publisher.deploy(request)
+        // Report the priority only once Play has accepted the release that carries it.
+        val priority = request.inAppUpdatePriority?.takeIf { result.success }
+        return toCommandResult(
+            priority?.let {
+                result.copy(message = "In-app update priority: ${describeInAppUpdatePriority(it)}\n${result.message}")
+            } ?: result,
+        )
     }
 
     fun promote(request: PromoteRequest): CommandResult {
         if (!request.confirm) {
             return dryRunResult(
                 "promote version ${request.versionCode} of ${request.packageName} " +
-                    "from ${request.fromTrack} to ${request.toTrack}",
-                RELEASE_UNCHECKED
+                    "from ${request.fromTrack} to ${request.toTrack} (its release notes and in-app update priority, if any, are kept)",
+                RELEASE_UNCHECKED,
             )
         }
         return toCommandResult(publisher.promote(request))
@@ -56,18 +66,20 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
             return dryRunResult(
                 "replace the release notes of version ${request.versionCode} on the ${request.track} track of " +
                     "${request.packageName} with notes in ${request.releaseNotes.keys}${heldNote(request.track)}",
-                RELEASE_UNCHECKED
+                RELEASE_UNCHECKED,
             )
         }
         return toCommandResult(publisher.updateReleaseNotes(request))
     }
 
-    private fun heldNote(track: String) =
-        if (TrackPolicy.holdsForReview(track)) {
-            " (production: saved as a draft only, NOT sent for review; a human sends it in the Play Console)"
-        } else {
-            ""
-        }
+    private fun priorityNote(request: DeployRequest) =
+        request.inAppUpdatePriority?.let { ", in-app update priority ${describeInAppUpdatePriority(it)}" }.orEmpty()
+
+    private fun heldNote(track: String) = if (TrackPolicy.holdsForReview(track)) {
+        " (production: saved as a draft only, NOT sent for review; a human sends it in the Play Console)"
+    } else {
+        ""
+    }
 
     private fun toCommandResult(result: PlayStoreDeploymentResult) = CommandResult(
         executed = true,
@@ -79,7 +91,7 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
             result.versionCode?.let { appendLine("Version code: $it") }
             result.deploymentId?.let { appendLine("Edit id: $it") }
             append(result.message)
-        }
+        },
     )
 
     private companion object {
@@ -87,3 +99,6 @@ class ReleaseCommands(private val publisher: PlayPublisher) {
         const val RELEASE_UNCHECKED = "credentials, permissions, version code and track state"
     }
 }
+
+private const val SENT_FOR_REVIEW_NOTE =
+    " (production: will be SENT for review automatically; cancel it in the Play Console before it reaches users)"

@@ -18,15 +18,13 @@ class PlayStoreClientTest {
     @AfterTest
     fun cleanUp() = tempFiles.forEach { it.delete() }
 
-    private fun bundle(extension: String) =
-        File.createTempFile("app", ".$extension").also { tempFiles += it }.absolutePath
+    private fun bundle(extension: String) = File.createTempFile("app", ".$extension").also { tempFiles += it }.absolutePath
 
     private fun release(status: String, vararg codes: Int, notes: String? = null) =
         """{"name": "r${codes.first()}", "status": "$status", "versionCodes": [${codes.joinToString(",") { "\"$it\"" }}]""" +
             (notes?.let { ""","releaseNotes": [{"language": "en-US", "text": "$it"}]""" } ?: "") + "}"
 
-    private fun track(name: String, vararg releases: String) =
-        """{"track": "$name", "releases": [${releases.joinToString(",")}]}"""
+    private fun track(name: String, vararg releases: String) = """{"track": "$name", "releases": [${releases.joinToString(",")}]}"""
 
     private fun deploy(track: String, extension: String = "aab", notes: Map<String, String> = emptyMap()) =
         client.deploy(DeployRequest("com.example.app", track, bundle(extension), notes, true))
@@ -101,6 +99,48 @@ class PlayStoreClientTest {
         assertContains(lastTrackUpdate(), "\"status\":\"draft\"")
         assertContains(api.requestsTo("POST", ":commit").single().url, "changesNotSentForReview=true")
         assertContains(result.message, "NOT sent for review")
+    }
+
+    @Test
+    fun `deploy on production with sendForReview completes the release and sends the edit for review`() {
+        val result = client.deploy(
+            DeployRequest("com.example.app", "production", bundle("aab"), emptyMap(), true, sendForReview = true),
+        )
+
+        assertTrue(result.success)
+        assertContains(lastTrackUpdate(), "\"status\":\"completed\"")
+        assertContains(api.requestsTo("POST", ":commit").single().url, "changesNotSentForReview=false")
+        assertContains(result.message, "SENT for review")
+        assertFalse(result.message.contains("NOT sent"))
+    }
+
+    @Test
+    fun `deploy on production with sendForReview keeps the in-app update priority`() {
+        client.deploy(
+            DeployRequest(
+                "com.example.app",
+                "production",
+                bundle("aab"),
+                emptyMap(),
+                true,
+                inAppUpdatePriority = 3,
+                sendForReview = true,
+            ),
+        )
+
+        assertContains(lastTrackUpdate(), "\"inAppUpdatePriority\":3")
+    }
+
+    @Test
+    fun `a failed commit on a production deploy with sendForReview deletes the edit`() {
+        api.fail = { _, url -> if (url.contains(":commit")) 500 else null }
+
+        val result = client.deploy(
+            DeployRequest("com.example.app", "production", bundle("aab"), emptyMap(), true, sendForReview = true),
+        )
+
+        assertFalse(result.success)
+        assertEquals(1, api.requestsTo("DELETE", "/edits/edit-1").size)
     }
 
     @Test
@@ -206,10 +246,9 @@ class PlayStoreClientTest {
 
     // updateReleaseNotes
 
-    private fun updateNotes(track: String = "beta", code: Long = 141) =
-        client.updateReleaseNotes(
-            UpdateReleaseNotesRequest("com.example.app", track, code, mapOf("es-ES" to "Nuevo"), true)
-        )
+    private fun updateNotes(track: String = "beta", code: Long = 141) = client.updateReleaseNotes(
+        UpdateReleaseNotesRequest("com.example.app", track, code, mapOf("es-ES" to "Nuevo"), true),
+    )
 
     @Test
     fun `updateReleaseNotes replaces the notes of a matching release`() {
@@ -263,6 +302,17 @@ class PlayStoreClientTest {
     }
 
     @Test
+    fun `updateReleaseNotes on a production draft is never sent for review by the deploy opt-in`() {
+        api.tracks["production"] = track("production", release("draft", 141))
+
+        val result = updateNotes(track = "production")
+
+        assertTrue(result.success)
+        assertContains(api.requestsTo("POST", ":commit").single().url, "changesNotSentForReview=true")
+        assertContains(result.message, "NOT sent for review")
+    }
+
+    @Test
     fun `updateReleaseNotes on a production draft commits without sending for review`() {
         api.tracks["production"] = track("production", release("draft", 141))
 
@@ -298,5 +348,85 @@ class PlayStoreClientTest {
         val e = assertFailsWith<PlayStoreException> { PlayStoreClient(key.absolutePath).listReleases("com.example.app") }
 
         assertContains(e.message.orEmpty(), "Failed to initialize API client")
+    }
+
+    // inAppUpdatePriority
+
+    @Test
+    fun `deploy with a priority sends it on the new release`() {
+        client.deploy(DeployRequest("com.example.app", "internal", bundle("aab"), emptyMap(), true, inAppUpdatePriority = 4))
+
+        assertContains(lastTrackUpdate(), "\"inAppUpdatePriority\":4")
+    }
+
+    @Test
+    fun `deploy without a priority does not send the field`() {
+        deploy("internal")
+
+        assertFalse(lastTrackUpdate().contains("inAppUpdatePriority"))
+    }
+
+    @Test
+    fun `promote keeps the priority of the source release`() {
+        api.tracks["internal"] = track(
+            "internal",
+            """{"name": "r141", "status": "completed", "versionCodes": ["141"], "inAppUpdatePriority": 5}""",
+        )
+
+        val result = promote()
+
+        assertTrue(result.success)
+        assertContains(lastTrackUpdate(), "\"inAppUpdatePriority\":5")
+        assertContains(result.message, "in-app update priority 5 (URGENT: apps may force an immediate update)")
+    }
+
+    @Test
+    fun `promote keeps an explicit priority of 0`() {
+        api.tracks["internal"] = track(
+            "internal",
+            """{"name": "r141", "status": "completed", "versionCodes": ["141"], "inAppUpdatePriority": 0}""",
+        )
+
+        val result = promote()
+
+        assertTrue(result.success)
+        assertContains(lastTrackUpdate(), "\"inAppUpdatePriority\":0")
+    }
+
+    @Test
+    fun `promote of a release without a priority does not send the field`() {
+        api.tracks["internal"] = track("internal", release("completed", 141))
+
+        val result = promote()
+
+        assertTrue(result.success)
+        assertFalse(lastTrackUpdate().contains("inAppUpdatePriority"))
+        assertFalse(result.message.contains("priority"), result.message)
+    }
+
+    @Test
+    fun `updateReleaseNotes keeps the priority of the edited release`() {
+        api.tracks["beta"] = track(
+            "beta",
+            """{"name": "r141", "status": "completed", "versionCodes": ["141"], "inAppUpdatePriority": 5}""",
+        )
+
+        val result = updateNotes()
+
+        assertTrue(result.success)
+        assertContains(lastTrackUpdate(), "\"inAppUpdatePriority\":5")
+    }
+
+    @Test
+    fun `listReleases reports the priority only when Play stored one`() {
+        api.tracks["internal"] = track(
+            "internal",
+            """{"name": "r141", "status": "completed", "versionCodes": ["141"], "inAppUpdatePriority": 4}""",
+            release("completed", 140),
+        )
+
+        val releases = client.listReleases("com.example.app")
+
+        assertEquals(listOf(4, null), releases.map { it.inAppUpdatePriority })
     }
 }

@@ -22,7 +22,10 @@ class PlayCatalogClientTest {
 
     @Test
     fun `returns the texts of the requested language with their length and limit`() {
-        withListings(listing("es-419", title = "Otro"), listing("en-US", title = "Christian Devotionals", short = "Daily word", full = "Full text"))
+        withListings(
+            listing("es-419", title = "Otro"),
+            listing("en-US", title = "Christian Devotionals", short = "Daily word", full = "Full text"),
+        )
 
         val view = client.getAppDetails("com.example.app", "en-US")
 

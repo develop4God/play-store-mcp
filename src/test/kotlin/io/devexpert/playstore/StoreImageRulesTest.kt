@@ -100,7 +100,10 @@ class StoreImageRulesTest {
 
     private fun pngHeader(width: Int, height: Int): ByteArray {
         fun chunk(type: String, data: ByteArray): ByteArray {
-            val crc = java.util.zip.CRC32().apply { update(type.toByteArray()); update(data) }.value
+            val crc = java.util.zip.CRC32().apply {
+                update(type.toByteArray())
+                update(data)
+            }.value
             val buffer = java.nio.ByteBuffer.allocate(12 + data.size)
             buffer.putInt(data.size).put(type.toByteArray()).put(data).putInt(crc.toInt())
             return buffer.array()
