@@ -1,12 +1,17 @@
 package io.devexpert.tools
 
+import io.devexpert.playstore.CatalogQueries
 import io.devexpert.playstore.CommandResult
 import io.devexpert.playstore.DeployRequest
+import io.devexpert.playstore.ImageCommands
 import io.devexpert.playstore.InvalidRequestException
 import io.devexpert.playstore.PromoteRequest
 import io.devexpert.playstore.ReleaseCommands
+import io.devexpert.playstore.ReplaceStoreImagesRequest
+import io.devexpert.playstore.StoreImageSlots
 import io.devexpert.playstore.TrackPolicy
 import io.devexpert.playstore.UpdateReleaseNotesRequest
+import io.devexpert.playstore.requireString
 import io.modelcontextprotocol.kotlin.sdk.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.TextContent
 import io.modelcontextprotocol.kotlin.sdk.Tool
@@ -21,7 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.slf4j.LoggerFactory
 
-class PlayStoreTools(private val commands: ReleaseCommands) {
+class PlayStoreTools(private val commands: ReleaseCommands, private val catalog: CatalogQueries, private val images: ImageCommands) {
     private val logger = LoggerFactory.getLogger(PlayStoreTools::class.java)
 
     fun registerTools(server: Server) {
@@ -29,7 +34,11 @@ class PlayStoreTools(private val commands: ReleaseCommands) {
         registerPromoteRelease(server)
         registerUpdateReleaseNotes(server)
         registerGetReleases(server)
-        logger.info("Registered tools: deploy_app, promote_release, update_release_notes, get_releases")
+        registerGetAppDetails(server)
+        registerReplaceStoreImages(server)
+        logger.info(
+            "Registered tools: deploy_app, promote_release, update_release_notes, get_releases, get_app_details, replace_store_images",
+        )
     }
 
     private fun registerDeployApp(server: Server) {
@@ -143,6 +152,81 @@ class PlayStoreTools(private val commands: ReleaseCommands) {
                 commands.listReleases(packageName)
             }
         }
+    }
+
+    private fun registerGetAppDetails(server: Server) {
+        server.addTool(
+            name = "get_app_details",
+            description = "Read-only. Everything the Play Console shows for one language of the store listing: " +
+                "name, short and full description with their length and limit, video, and the icon, feature graphic " +
+                "and phone/tablet screenshots, plus the app's default language and contact details.",
+            inputSchema = Tool.Input(
+                properties = buildJsonObject {
+                    put("packageName", property("string", "Application id, e.g. com.example.app"))
+                    put("language", property("string", "Play language tag of the listing, e.g. en-US or es-419"))
+                },
+                required = listOf("packageName", "language"),
+            ),
+        ) { request ->
+            handle {
+                catalog.appDetails(request.arguments.requireString("packageName"), request.arguments.requireString("language"))
+            }
+        }
+    }
+
+    private fun registerReplaceStoreImages(server: Server) {
+        server.addTool(
+            name = "replace_store_images",
+            description = "Replace ALL images of given types in given languages of the store listing, in ONE edit " +
+                "(one commit, one review submission). For each {language, imageType} the current images are deleted and the " +
+                "files uploaded in order; other languages and types are untouched. All or nothing: if any step fails, nothing " +
+                "changes. By default the change is held back from review; apps that cannot hold changes back fail with a clear " +
+                "error, and sendForReview=true sends them to Google review (a review in progress is never cancelled). " +
+                "Runs as a dry run unless confirm=true.",
+            inputSchema = Tool.Input(
+                properties = buildJsonObject {
+                    put("packageName", property("string", "Application id, e.g. com.example.app"))
+                    put("replacements", replacementsSchema())
+                    put("sendForReview", property("boolean", "Send the change to Google review instead of holding it back; default false"))
+                    put("confirm", property("boolean", "Must be true to actually replace; default false (dry run)"))
+                },
+                required = listOf("packageName", "replacements"),
+            ),
+        ) { request ->
+            handle { images.replaceImages(ReplaceStoreImagesRequest.parse(request.arguments)) }
+        }
+    }
+
+    private fun replacementsSchema(): JsonElement = buildJsonObject {
+        put("type", JsonPrimitive("array"))
+        put("description", JsonPrimitive("One entry per language and image type; each pair may appear once"))
+        put(
+            "items",
+            buildJsonObject {
+                put("type", JsonPrimitive("object"))
+                put(
+                    "properties",
+                    buildJsonObject {
+                        put("language", property("string", "Play language tag, e.g. en-US or es-419"))
+                        put("imageType", property("string", "Image type to replace", enum = StoreImageSlots.maxPerType.keys))
+                        put(
+                            "imagePaths",
+                            buildJsonObject {
+                                put("type", JsonPrimitive("array"))
+                                put("items", buildJsonObject { put("type", JsonPrimitive("string")) })
+                                put(
+                                    "description",
+                                    JsonPrimitive(
+                                        "Absolute paths of the new .png/.jpg files, in display order (icon and featureGraphic take one)",
+                                    ),
+                                )
+                            },
+                        )
+                    },
+                )
+                put("required", JsonArray(listOf("language", "imageType", "imagePaths").map { JsonPrimitive(it) }))
+            },
+        )
     }
 
     /** Runs [block] off the main thread and maps validation and API failures to MCP error results. */

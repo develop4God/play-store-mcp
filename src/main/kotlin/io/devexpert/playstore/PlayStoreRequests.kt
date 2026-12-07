@@ -180,15 +180,15 @@ fun validatePackageName(name: String): String {
     return name
 }
 
-private fun Map<String, JsonElement>.requireString(key: String): String {
+internal fun Map<String, JsonElement>.requireString(key: String): String {
     val primitive = this[key] as? JsonPrimitive
     if (primitive == null || primitive is JsonNull) throw InvalidRequestException("$key is required")
     return primitive.content.takeIf { it.isNotBlank() } ?: throw InvalidRequestException("$key must not be blank")
 }
 
-private fun Map<String, JsonElement>.optionalConfirm(): Boolean = optionalBoolean("confirm")
+internal fun Map<String, JsonElement>.optionalConfirm(): Boolean = optionalBoolean("confirm")
 
-private fun Map<String, JsonElement>.optionalBoolean(key: String): Boolean {
+internal fun Map<String, JsonElement>.optionalBoolean(key: String): Boolean {
     val primitive = this[key] as? JsonPrimitive ?: return false
     if (primitive.isString) throw InvalidRequestException("$key must be a boolean")
     return primitive.booleanOrNull ?: throw InvalidRequestException("$key must be a boolean")
