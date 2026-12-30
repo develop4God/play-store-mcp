@@ -33,11 +33,25 @@ class PlayStoreTools(private val commands: ReleaseCommands, private val catalog:
         registerDeployApp(server)
         registerPromoteRelease(server)
         registerUpdateReleaseNotes(server)
-        registerGetReleases(server)
+        registerPackageQuery(server, "get_releases", "List the releases on every track of an app (read-only).", commands::listReleases)
         registerGetAppDetails(server)
         registerReplaceStoreImages(server)
+        registerPackageQuery(
+            server,
+            "get_store_listings",
+            "Read-only. The title, short and full description of the store listing in every language. " +
+                "The answer can be large; use get_app_details for a single language.",
+            catalog::storeListings,
+        )
+        registerPackageQuery(
+            server,
+            "list_subscriptions",
+            "Read-only. The subscriptions with their base plans (id and state) and localized listings.",
+            catalog::subscriptions,
+        )
         logger.info(
-            "Registered tools: deploy_app, promote_release, update_release_notes, get_releases, get_app_details, replace_store_images",
+            "Registered tools: deploy_app, promote_release, update_release_notes, get_releases, get_app_details, replace_store_images, " +
+                "get_store_listings, list_subscriptions",
         )
     }
 
@@ -135,10 +149,11 @@ class PlayStoreTools(private val commands: ReleaseCommands, private val catalog:
         }
     }
 
-    private fun registerGetReleases(server: Server) {
+    /** A read-only tool whose only argument is the package name. */
+    private fun registerPackageQuery(server: Server, name: String, description: String, query: (String) -> CommandResult) {
         server.addTool(
-            name = "get_releases",
-            description = "List the releases on every track of an app (read-only).",
+            name = name,
+            description = description,
             inputSchema = Tool.Input(
                 properties = buildJsonObject {
                     put("packageName", property("string", "Application id, e.g. com.example.app"))
@@ -146,11 +161,7 @@ class PlayStoreTools(private val commands: ReleaseCommands, private val catalog:
                 required = listOf("packageName"),
             ),
         ) { request ->
-            handle {
-                val packageName = (request.arguments["packageName"] as? JsonPrimitive)?.content
-                    ?: throw InvalidRequestException("packageName is required")
-                commands.listReleases(packageName)
-            }
+            handle { query(request.arguments.requireString("packageName")) }
         }
     }
 

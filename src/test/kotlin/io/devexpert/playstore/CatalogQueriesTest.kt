@@ -37,4 +37,25 @@ class CatalogQueriesTest {
         assertFalse(result.success)
         assertEquals("Operation failed: boom", result.message)
     }
+
+    @Test
+    fun `renders listings and subscriptions as JSON`() {
+        assertContains(queries.storeListings("com.example.app").message, "\"language\": \"en-US\"")
+        assertContains(queries.subscriptions("com.example.app").message, "\"productId\": \"premium\"")
+    }
+
+    @Test
+    fun `listings and subscriptions reject an invalid package name before reaching Play`() {
+        assertFailsWith<InvalidRequestException> { queries.storeListings("not a package") }
+        assertFailsWith<InvalidRequestException> { queries.subscriptions("") }
+        assertTrue(catalog.calls.isEmpty())
+    }
+
+    @Test
+    fun `a Play failure on listings or subscriptions becomes a failed result`() {
+        val failing = CatalogQueries(FakeCatalog(IllegalStateException("boom")))
+
+        assertEquals("Operation failed: boom", failing.storeListings("com.example.app").message)
+        assertFalse(failing.subscriptions("com.example.app").success)
+    }
 }
