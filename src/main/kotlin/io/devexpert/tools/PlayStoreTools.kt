@@ -39,7 +39,8 @@ class PlayStoreTools(private val commands: ReleaseCommands, private val catalog:
         registerPackageQuery(
             server,
             "get_store_listings",
-            "Read-only. The title, short and full description of the store listing in every language.",
+            "Read-only. The title, short and full description of the store listing in every language. " +
+                "The answer can be large; use get_app_details for a single language.",
             catalog::storeListings,
         )
         registerPackageQuery(
@@ -160,11 +161,7 @@ class PlayStoreTools(private val commands: ReleaseCommands, private val catalog:
                 required = listOf("packageName"),
             ),
         ) { request ->
-            handle {
-                val packageName = (request.arguments["packageName"] as? JsonPrimitive)?.content
-                    ?: throw InvalidRequestException("packageName is required")
-                query(packageName)
-            }
+            handle { query(request.arguments.requireString("packageName")) }
         }
     }
 

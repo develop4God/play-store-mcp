@@ -4,7 +4,7 @@ import com.google.api.services.androidpublisher.AndroidPublisher
 import com.google.api.services.androidpublisher.model.Subscription
 
 /**
- * Read-only access to app details, listings and images of the Google Play Android Publisher API.
+ * Read-only access to app details, listings, images and subscriptions of the Google Play Android Publisher API.
  */
 class PlayCatalogClient internal constructor(publisherSupplier: () -> AndroidPublisher) : PlayCatalog {
     private val publisher: AndroidPublisher by lazy(publisherSupplier)

@@ -103,6 +103,15 @@ class PlayStoreToolsTest {
     }
 
     @Test
+    fun `a null packageName is reported as missing`() {
+        withClient(FakePublisher(), FakeCatalog()) { client ->
+            val result = client.callTool("list_subscriptions", mapOf("packageName" to null)) as CallToolResultBase
+
+            assertTrue(result.text().contains("packageName is required"), result.text())
+        }
+    }
+
+    @Test
     fun `get_app_details requires packageName and language`() {
         val required = withClient(FakePublisher()) { client ->
             client.listTools()!!.tools.single { it.name == "get_app_details" }.inputSchema.required
