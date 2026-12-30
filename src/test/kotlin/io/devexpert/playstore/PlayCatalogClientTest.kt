@@ -117,4 +117,54 @@ class PlayCatalogClientTest {
         assertEquals(2, api.requestsTo("DELETE", "/edits/edit-1").size)
         assertTrue(api.requestsTo("POST", ":commit").isEmpty())
     }
+
+    @Test
+    fun `lists the listing of every language without committing`() {
+        withListings(listing("es-419", title = "Otro"), listing("en-US"))
+
+        val listings = client.listStoreListings("com.example.app")
+
+        assertEquals(listOf("es-419", "en-US"), listings.map { it.language })
+        assertEquals(StoreListingInfo("es-419", "Otro", "short", "full"), listings.first())
+        assertEquals(1, api.requestsTo("DELETE", "/edits/edit-1").size)
+        assertTrue(api.requestsTo("POST", ":commit").isEmpty())
+    }
+
+    @Test
+    fun `an app without listings lists nothing`() {
+        api.listings = "{}"
+
+        assertTrue(client.listStoreListings("com.example.app").isEmpty())
+    }
+
+    @Test
+    fun `collects the subscriptions of every page with base plans and listings`() {
+        api.subscriptionPages = listOf(
+            """{"subscriptions":[{"productId":"a","basePlans":[{"basePlanId":"m","state":"ACTIVE"}],""" +
+                """"listings":[{"languageCode":"en-US","title":"A","description":"d"}]}],"nextPageToken":"1"}""",
+            """{"subscriptions":[{"productId":"b"}]}""",
+        )
+
+        val subscriptions = client.listSubscriptions("com.example.app")
+
+        assertEquals(listOf("a", "b"), subscriptions.map { it.productId })
+        assertEquals(listOf(BasePlanInfo("m", "ACTIVE")), subscriptions.first().basePlans)
+        assertEquals(listOf(ListingText("en-US", "A", "d")), subscriptions.first().listings)
+    }
+
+    @Test
+    fun `an empty response body means no subscriptions`() {
+        api.subscriptionPages = listOf("")
+
+        assertTrue(client.listSubscriptions("com.example.app").isEmpty())
+    }
+
+    @Test
+    fun `a Play HTTP error on subscriptions surfaces`() {
+        api.fail = { _, url -> if (url.contains("/subscriptions")) 403 else null }
+
+        val error = assertFailsWith<Exception> { client.listSubscriptions("com.example.app") }
+
+        assertContains(error.message.orEmpty(), "403")
+    }
 }

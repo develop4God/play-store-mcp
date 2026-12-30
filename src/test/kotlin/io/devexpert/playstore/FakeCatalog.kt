@@ -20,4 +20,16 @@ internal class FakeCatalog(private val failure: Exception? = null) : PlayCatalog
             images = mapOf("icon" to ImageGroup(1, 1, listOf(StoreImage("i1", "https://img/1", "abc")))),
         )
     }
+
+    override fun listStoreListings(packageName: String): List<StoreListingInfo> {
+        calls += packageName to "listings"
+        failure?.let { throw it }
+        return listOf(StoreListingInfo("en-US", "My App", "short", "full"))
+    }
+
+    override fun listSubscriptions(packageName: String): List<SubscriptionInfo> {
+        calls += packageName to "subscriptions"
+        failure?.let { throw it }
+        return listOf(SubscriptionInfo("premium", listOf(BasePlanInfo("monthly", "ACTIVE")), emptyList()))
+    }
 }

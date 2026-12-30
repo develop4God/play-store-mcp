@@ -29,6 +29,9 @@ internal class FakePlayApi {
     var details: String? = null
     var listings: String? = null
 
+    /** Subscription list pages, picked by `pageToken` (its index); an empty string answers 204 with no body. */
+    var subscriptionPages: List<String> = emptyList()
+
     /** Image list bodies keyed `language/imageType`; a missing key answers 204 with no body, as Play does for no images. */
     val images = mutableMapOf<String, String>()
 
@@ -76,6 +79,7 @@ internal class FakePlayApi {
             url.contains("uploadType=resumable") ->
                 MockLowLevelHttpResponse().setStatusCode(200).addHeader("Location", "$url&upload_id=1")
             method == "GET" && path.endsWith("/details") -> details?.let { json(it) } ?: error(404)
+            method == "GET" && path.endsWith("/subscriptions") -> subscriptionPage(url)
             method == "GET" && path.endsWith("/listings") -> listings?.let { json(it) } ?: error(404)
             method == "GET" && path.contains("/listings/") ->
                 images[path.substringAfter("/listings/")]?.let { json(it) } ?: MockLowLevelHttpResponse().setStatusCode(204)
@@ -89,6 +93,12 @@ internal class FakePlayApi {
             method == "PUT" && path.contains("/tracks/") -> json("""{}""")
             else -> error(500)
         }
+    }
+
+    private fun subscriptionPage(url: String): MockLowLevelHttpResponse {
+        val index = Regex("pageToken=(\\d+)").find(url)?.groupValues?.get(1)?.toInt() ?: 0
+        val body = subscriptionPages.getOrNull(index) ?: return error(404)
+        return if (body.isEmpty()) MockLowLevelHttpResponse().setStatusCode(204) else json(body)
     }
 
     private fun json(body: String) = MockLowLevelHttpResponse().setStatusCode(200).setContentType("application/json").setContent(body)

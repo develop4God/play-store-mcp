@@ -88,6 +88,19 @@ Replaces **all** images of the given types in the given languages, in **one** ed
 
 Files are checked locally before anything is sent: real format, size in KB, and pixel size (icon 512x512 PNG up to 1 MB; feature graphic 1024x500 up to 15 MB; screenshots 320-3840 px per side, up to 8 MB, no transparency).
 
+### 7. `get_store_listings`
+Read-only. The title, short and full description of the store listing in every language. The answer can be large.
+
+**Parameters:**
+- `packageName` (string): application id
+
+### 8. `list_subscriptions`
+Read-only. The subscriptions with their base plans (id and state) and localized listings.
+
+**Parameters:**
+- `packageName` (string): application id
+
+
 ## Setup
 
 ### 1. Google Cloud and Play Console Setup

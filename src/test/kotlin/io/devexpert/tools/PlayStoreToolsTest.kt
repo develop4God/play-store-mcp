@@ -68,17 +68,39 @@ class PlayStoreToolsTest {
     private fun CallToolResultBase.text() = content.filterIsInstance<TextContent>().joinToString("\n") { it.text.orEmpty() }
 
     @Test
-    fun `registers the six tools`() {
+    fun `registers the eight tools`() {
         val names = withClient(FakePublisher()) { client -> client.listTools()!!.tools.map { it.name } }
 
         assertEquals(
-            setOf("deploy_app", "promote_release", "update_release_notes", "get_releases", "get_app_details", "replace_store_images"),
+            setOf(
+                "deploy_app",
+                "promote_release",
+                "update_release_notes",
+                "get_releases",
+                "get_app_details",
+                "replace_store_images",
+                "get_store_listings",
+                "list_subscriptions",
+            ),
             names.toSet(),
         )
     }
 
     private fun callDetails(arguments: Map<String, Any?>, catalog: FakeCatalog = FakeCatalog()) =
         withClient(FakePublisher(), catalog) { client -> client.callTool("get_app_details", arguments) as CallToolResultBase }
+
+    @Test
+    fun `the listing and subscription tools answer for a package and require it`() {
+        listOf("get_store_listings" to "en-US", "list_subscriptions" to "premium").forEach { (tool, expected) ->
+            withClient(FakePublisher(), FakeCatalog()) { client ->
+                val ok = client.callTool(tool, mapOf("packageName" to "com.example.app")) as CallToolResultBase
+                val missing = client.callTool(tool, emptyMap<String, Any?>()) as CallToolResultBase
+
+                assertTrue(ok.text().contains(expected))
+                assertEquals(true, missing.isError)
+            }
+        }
+    }
 
     @Test
     fun `get_app_details requires packageName and language`() {

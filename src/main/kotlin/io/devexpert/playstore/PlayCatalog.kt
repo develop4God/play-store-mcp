@@ -8,7 +8,24 @@ import kotlinx.serialization.Serializable
 interface PlayCatalog {
     /** Everything the Play Console shows for one language of the default store listing. */
     fun getAppDetails(packageName: String, language: String): AppDetailsView
+
+    /** The texts of the default store listing in every language. */
+    fun listStoreListings(packageName: String): List<StoreListingInfo>
+
+    fun listSubscriptions(packageName: String): List<SubscriptionInfo>
 }
+
+@Serializable
+data class StoreListingInfo(val language: String, val title: String?, val shortDescription: String?, val fullDescription: String?)
+
+@Serializable
+data class ListingText(val language: String, val title: String?, val description: String?)
+
+@Serializable
+data class BasePlanInfo(val basePlanId: String, val state: String?)
+
+@Serializable
+data class SubscriptionInfo(val productId: String, val basePlans: List<BasePlanInfo>, val listings: List<ListingText>)
 
 /** The image types this server reads, with the most images Play accepts for each. */
 object StoreImageSlots {

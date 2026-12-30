@@ -1,6 +1,7 @@
 package io.devexpert.playstore
 
 import com.google.api.services.androidpublisher.AndroidPublisher
+import com.google.api.services.androidpublisher.model.Subscription
 
 /**
  * Read-only access to app details, listings and images of the Google Play Android Publisher API.
@@ -27,6 +28,30 @@ class PlayCatalogClient internal constructor(publisherSupplier: () -> AndroidPub
             images = StoreImageSlots.maxPerType.mapValues { (type, max) -> imageGroup(packageName, editId, language, type, max) },
         )
     }
+
+    override fun listStoreListings(packageName: String): List<StoreListingInfo> = publisher.readEdit(packageName) { editId ->
+        publisher.edits().listings().list(packageName, editId).execute()?.listings.orEmpty().map {
+            StoreListingInfo(it.language.orEmpty(), it.title, it.shortDescription, it.fullDescription)
+        }
+    }
+
+    override fun listSubscriptions(packageName: String): List<SubscriptionInfo> {
+        val subscriptions = mutableListOf<SubscriptionInfo>()
+        var token: String? = null
+        do {
+            // Play answers with an empty body, not an empty list, when there is nothing to list.
+            val page = publisher.monetization().subscriptions().list(packageName).setPageToken(token).execute()
+            subscriptions += page?.subscriptions.orEmpty().map { it.toInfo() }
+            token = page?.nextPageToken
+        } while (!token.isNullOrEmpty())
+        return subscriptions
+    }
+
+    private fun Subscription.toInfo() = SubscriptionInfo(
+        productId = productId.orEmpty(),
+        basePlans = basePlans.orEmpty().map { BasePlanInfo(it.basePlanId.orEmpty(), it.state) },
+        listings = listings.orEmpty().map { ListingText(it.languageCode.orEmpty(), it.title, it.description) },
+    )
 
     private fun imageGroup(packageName: String, editId: String, language: String, type: String, max: Int): ImageGroup {
         // Play answers with an empty body, not an empty list, when there are no images.
